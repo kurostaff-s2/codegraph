@@ -95,6 +95,15 @@ export class DatabaseConnection {
 
     // Check and run migrations if needed
     const conn = new DatabaseConnection(db, dbPath, backend);
+
+    // Allow skipping migrations when pointing at an external database
+    // (e.g. pipelines.db with views instead of native tables).
+    // In that case the schema is managed externally; running migrations
+    // would ALTER tables that don't exist or CREATE INDEX on views.
+    if (process.env.CODEGRAPH_SKIP_MIGRATIONS) {
+      return conn;
+    }
+
     const currentVersion = getCurrentVersion(db);
 
     if (currentVersion < CURRENT_SCHEMA_VERSION) {
@@ -240,5 +249,7 @@ export const DATABASE_FILENAME = 'codegraph.db';
  * Get the default database path for a project
  */
 export function getDatabasePath(projectRoot: string): string {
+  const override = process.env.CODEGRAPH_DB_PATH;
+  if (override) return override;
   return path.join(projectRoot, '.codegraph', DATABASE_FILENAME);
 }

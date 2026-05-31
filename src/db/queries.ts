@@ -50,6 +50,21 @@ function isLowValueFile(filePath: string): boolean {
 const SQLITE_PARAM_CHUNK_SIZE = 500;
 
 /**
+ * FTS5 virtual table name. Overridable via CODEGRAPH_FTS5_TABLE env var
+ * for external-database mode (e.g. pointing at pipelines.db where the
+ * FTS5 table is named cg_nodes_fts instead of nodes_fts).
+ */
+const FTS5_TABLE = process.env.CODEGRAPH_FTS5_TABLE || 'nodes_fts';
+
+/**
+ * Content table for FTS5 join. In external-database mode the `nodes` view
+ * doesn't expose `rowid` (SQLite views of TEXT-PK tables hide rowid),
+ * so we join the FTS5 table directly to `cg_nodes` via rowid.
+ * Overridable via CODEGRAPH_CONTENT_TABLE env var.
+ */
+const CONTENT_TABLE = process.env.CODEGRAPH_CONTENT_TABLE || 'nodes';
+
+/**
  * Database row types (snake_case from SQLite)
  */
 interface NodeRow {
@@ -980,21 +995,21 @@ export class QueryBuilder {
     const ftsLimit = Math.max(limit * 5, 100);
 
     let sql = `
-      SELECT nodes.*, bm25(nodes_fts, 0, 20, 5, 1, 2) as score
-      FROM nodes_fts
-      JOIN nodes ON nodes_fts.id = nodes.id
-      WHERE nodes_fts MATCH ?
+      SELECT ${CONTENT_TABLE}.*, bm25(${FTS5_TABLE}, 0, 20, 5, 1, 2) as score
+      FROM ${FTS5_TABLE}
+      JOIN ${CONTENT_TABLE} ON ${FTS5_TABLE}.rowid = ${CONTENT_TABLE}.rowid
+      WHERE ${FTS5_TABLE} MATCH ?
     `;
 
     const params: (string | number)[] = [ftsQuery];
 
     if (kinds && kinds.length > 0) {
-      sql += ` AND nodes.kind IN (${kinds.map(() => '?').join(',')})`;
+      sql += ` AND ${CONTENT_TABLE}.kind IN (${kinds.map(() => '?').join(',')})`;
       params.push(...kinds);
     }
 
     if (languages && languages.length > 0) {
-      sql += ` AND nodes.language IN (${languages.map(() => '?').join(',')})`;
+      sql += ` AND ${CONTENT_TABLE}.language IN (${languages.map(() => '?').join(',')})`;
       params.push(...languages);
     }
 
